@@ -1,0 +1,38 @@
+name: Build APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync files
+        run: |
+          git config user.name "daystrip-bot"
+          git config user.email "daystrip-bot@users.noreply.github.com"
+          # одноразовая распаковка: если загрузили project.zip — файлы проекта ложатся в репозиторий обычными файлами
+          if [ -f project.zip ]; then unzip -qo project.zip && rm project.zip; fi
+          # обновление страницы: загрузил index.html в корень — он сам переезжает на своё место
+          if [ -f index.html ]; then mkdir -p app/src/main/assets && mv -f index.html app/src/main/assets/index.html; fi
+          git add -A
+          if ! git diff --cached --quiet; then git commit -qm "Sync project files" && git push; fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Build
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk DayStrip.apk
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest DayStrip.apk --title "DayStrip (сборка ${{ github.run_number }})" --notes "Скачай DayStrip.apk и установи."
