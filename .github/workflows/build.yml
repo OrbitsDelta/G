@@ -19,7 +19,7 @@ jobs:
           # обновление страницы: загрузил index.html в корень — он сам переезжает на своё место
           if [ -f index.html ]; then mkdir -p app/src/main/assets && mv -f index.html app/src/main/assets/index.html; fi
           git add -A
-          if ! git diff --cached --quiet; then git commit -qm "Sync project files" && git push; fi
+          if ! git diff --cached --quiet; then git commit -qm "Sync project files"; for i in 1 2 3; do git pull --rebase -q origin main && git push && break; sleep 5; done; fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -28,7 +28,13 @@ jobs:
         with:
           gradle-version: 8.7
       - name: Build
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: |
+          # Maven Central иногда отвечает 429 (слишком много запросов) — просто повторяем, это не ошибка проекта
+          for i in 1 2 3 4; do
+            gradle assembleRelease --no-daemon --stacktrace && exit 0
+            echo "Попытка $i не удалась, жду и пробую снова"; sleep $((i*45))
+          done
+          exit 1
       - name: Publish APK
         env:
           GH_TOKEN: ${{ github.token }}
